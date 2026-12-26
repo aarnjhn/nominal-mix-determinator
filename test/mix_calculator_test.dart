@@ -129,8 +129,50 @@ void main() {
       expect(csv.contains('Cement (bags)'), isTrue);
       expect(csv.contains('Pans per 50kg Bag'), isTrue);
       expect(csv.contains('Cement Equiv. (pans)'), isTrue);
+      expect(csv.contains('Photo File'), isTrue);
       expect(csv.contains('"M20"'), isTrue);
       expect(csv.contains('"1 : 1.5 : 3"'), isTrue);
+    });
+
+    test('MixRecord persists photoPath and stays backward compatible with v1.0 JSON', () {
+      final eval = MixCalculator.evaluate(
+        waterVolume: 25,
+        waterUnit: WaterUnit.lit,
+        pansPerBag: 3,
+        cementBags: 1,
+        sandPans: 4.5,
+        aggPans: 9,
+      );
+      final withPhoto = MixRecord.fromEvaluation(
+        id: '12345',
+        timestamp: DateTime(2026, 12, 26, 14, 0, 0),
+        site: 'Site B',
+        structuralPart: 'Column C1',
+        eval: eval,
+        photoPath: '/data/user/0/app/app_flutter/batch_photos/batch_12345.jpg',
+      );
+      expect(withPhoto.hasPhoto, isTrue);
+
+      final roundTrip = MixRecord.fromJson(withPhoto.toJson());
+      expect(roundTrip.photoPath, withPhoto.photoPath);
+      expect(roundTrip.hasPhoto, isTrue);
+
+      final csv = CsvExporter.buildCsv([withPhoto]);
+      expect(csv.contains('"batch_12345.jpg"'), isTrue);
+
+      final report = CsvExporter.formatBatchReport(withPhoto);
+      expect(report.contains('Grade: M20'), isTrue);
+      expect(report.contains('Site: Site B'), isTrue);
+
+      // Backward compatibility: older v1.0 JSON without photoPath key
+      final legacyJson = Map<String, dynamic>.from(withPhoto.toJson())
+        ..remove('photoPath');
+      final legacyRecord = MixRecord.fromJson(legacyJson);
+      expect(legacyRecord.photoPath, isNull);
+      expect(legacyRecord.hasPhoto, isFalse);
+
+      final cleared = withPhoto.copyWith(clearPhoto: true);
+      expect(cleared.hasPhoto, isFalse);
     });
   });
 }

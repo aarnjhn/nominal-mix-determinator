@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,6 +69,71 @@ class StorageService {
   }
 }
 
+/// Manages persistent storage of concrete site photos in the app documents folder.
+class PhotoStorageService {
+  const PhotoStorageService._();
+
+  static Future<Directory> _photosDir() async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, 'batch_photos'));
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  /// Copies [sourcePath] into persistent app storage for [recordId] and returns the saved path.
+  static Future<String> savePhoto(
+    String sourcePath, {
+    required String recordId,
+  }) async {
+    final dir = await _photosDir();
+    final ext = p.extension(sourcePath).toLowerCase();
+    final safeExt = (ext == '.jpg' || ext == '.jpeg' || ext == '.png' || ext == '.webp')
+        ? ext
+        : '.jpg';
+    final destPath = p.join(dir.path, 'batch_$recordId$safeExt');
+    final sourceFile = File(sourcePath);
+    await sourceFile.copy(destPath);
+    return destPath;
+  }
+
+  static Future<void> deletePhoto(String? path) async {
+    if (path == null || path.trim().isEmpty) return;
+    try {
+      final f = File(path);
+      if (await f.exists()) {
+        await f.delete();
+      }
+    } catch (_) {
+      // Ignore cleanup errors so UI flows stay smooth.
+    }
+  }
+
+  static Future<void> deleteAllPhotos(List<MixRecord> records) async {
+    for (final r in records) {
+      await deletePhoto(r.photoPath);
+    }
+    try {
+      final dir = await _photosDir();
+      if (await dir.exists()) {
+        await for (final entity in dir.list()) {
+          if (entity is File) {
+            await entity.delete();
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore cleanup errors.
+    }
+  }
+
+  static bool fileExists(String? path) {
+    if (path == null || path.trim().isEmpty) return false;
+    return File(path).existsSync();
+  }
+}
+
 class CsvExporter {
   const CsvExporter._();
 
@@ -95,10 +161,12 @@ class CsvExporter {
       'Mix Ratio (Volume)',
       'Concrete Grade',
       'Water/Cement Ratio',
+      'Photo File',
     ];
 
     final lines = <String>[headers.map(_csvCell).join(',')];
     for (final r in records) {
+      final photoName = r.hasPhoto ? p.basename(r.photoPath!) : '—';
       lines.add(
         [
           r.date,
@@ -117,12 +185,29 @@ class CsvExporter {
           r.mix,
           r.grade,
           r.wc.toStringAsFixed(2),
+          photoName,
         ].map(_csvCell).join(','),
       );
     }
 
     // Real UTF-8 BOM prefix so mobile Excel/Google Sheets preserves symbols like m³ & —.
     return '\uFEFF${lines.join('\r\n')}';
+  }
+
+  /// Formats a readable single-batch report for WhatsApp / SMS / email sharing.
+  static String formatBatchReport(MixRecord r) {
+    return [
+      'Concrete Nominal Mix Record',
+      'Grade: ${r.grade}  (${r.mix})',
+      'W/C Ratio: ${r.wc.toStringAsFixed(2)}',
+      'Site: ${r.site}',
+      'Structural Part: ${r.structuralPart}',
+      'Date/Time: ${r.date} ${r.time}',
+      'Cement: ${formatMixNumber(r.cementBags)} bag (${r.cementKg.toStringAsFixed(0)} kg = ${formatMixNumber(r.cementEquivPans)} pans)',
+      'Sand: ${formatMixNumber(r.sandPans)} pans | Agg: ${formatMixNumber(r.aggPans)} pans',
+      'Water: ${formatMixNumber(r.waterVolume)} ${r.waterUnit} (${r.waterKg.toStringAsFixed(1)} kg)',
+      'Calibration: 1 bag (50 kg) = ${formatMixNumber(r.pansPerBag)} pans',
+    ].join('\n');
   }
 
   /// Saves CSV to a temporary file and opens the native Android share sheet.
@@ -141,6 +226,27 @@ class CsvExporter {
         subject: 'Concrete Nominal Mix Records ($stamp)',
         text:
             'Concrete mix site record export (${records.length} batches). Open in Excel or Google Sheets.',
+      ),
+    );
+  }
+
+  /// Shares a single batch record along with its actual concrete photo (if attached).
+  static Future<ShareResult> shareRecord(MixRecord record) async {
+    final caption = formatBatchReport(record);
+    final hasFile = PhotoStorageService.fileExists(record.photoPath);
+    if (hasFile) {
+      return SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(record.photoPath!)],
+          subject: '${record.grade} Mix Record — ${record.site}',
+          text: caption,
+        ),
+      );
+    }
+    return SharePlus.instance.share(
+      ShareParams(
+        subject: '${record.grade} Mix Record — ${record.site}',
+        text: caption,
       ),
     );
   }

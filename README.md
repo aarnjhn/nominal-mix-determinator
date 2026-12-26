@@ -4,7 +4,7 @@ An offline-ready Flutter Android app for determining **IS 456 concrete nominal m
 
 ## Download Android APK
 
-Download the latest signed release build directly from the **Releases** page on GitHub (`NominalMixDeterminator-v1.0.apk`), open it on your Android device, and install.
+Download the latest signed release build directly from the **Releases** page on GitHub (`NominalMixDeterminator-v1.1.0.apk`), open it on your Android device, and install.
 
 ## Key Feature: Bag-to-Pan Batching
 
@@ -25,9 +25,9 @@ On site, workers pour whole or half **50 kg cement bags** into the mixer while m
 
 ## Features
 
-- **Mix Calc Tab:** Site & structural part fields, water unit switcher (`lit` / `m³`), bag-to-pan calibration with `[1]–[5]` quick chips, glove-friendly counter cards with haptic feedback and `±0.5` / `+2` shortcuts, live ratio preview strip, auto-reset toggle, and animated color-coded W/C ratio gauge.
+- **Mix Calc Tab:** Site & structural part fields, water unit switcher (`lit` / `m³`), bag-to-pan calibration with `[1]–[5]` quick chips, glove-friendly counter cards with haptic feedback and `±0.5` / `+2` shortcuts, live ratio preview strip, **Site Concrete Photo** capture (Camera or Gallery), auto-reset toggle, and animated color-coded W/C ratio gauge.
 - **Reference Tab:** IS 456 nominal mix table (`M25`–`M5`) with exact/between-grade highlighting and dynamic per-bag pan targets (`0.5`, `1`, or `2` bags).
-- **History Tab:** Persistent on-device batch log with summary KPIs (batches, total cement bags, average W/C), search/filter, individual delete, and **UTF-8 BOM CSV export** via the Android share sheet for Excel/Google Sheets.
+- **History Tab:** Persistent on-device batch log with recorded **concrete photo thumbnails**, full-screen pinch-to-zoom viewer, add/update photo for past batches, **Share w/ Photo** for WhatsApp/email reporting, summary KPIs, search/filter, individual delete (cleans up photo files), and **UTF-8 BOM CSV export** (includes `Photo File` column).
 - **100% Offline:** Zero network dependencies at site.
 
 ## Build & Test

@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/mix_models.dart';
 import '../services/storage_service.dart';
+import '../widgets/batch_photo_card.dart';
 import '../widgets/material_counter_card.dart';
 import '../widgets/mix_reference_table.dart';
 import '../widgets/wc_gauge.dart';
@@ -54,6 +58,8 @@ class _HomeScreenState extends State<HomeScreen> {
   List<MixRecord> _history = [];
   String _searchQuery = '';
   bool _loading = true;
+  final ImagePicker _imagePicker = ImagePicker();
+  String? _stagedPhotoPath;
 
   @override
   void initState() {
@@ -155,6 +161,127 @@ class _HomeScreenState extends State<HomeScreen> {
     _persistPrefs();
   }
 
+  Future<XFile?> _captureImage(ImageSource source) async {
+    try {
+      return await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 82,
+      );
+    } on PlatformException catch (e) {
+      _showSnack(
+        'Could not open ${source == ImageSource.camera ? 'camera' : 'gallery'}: ${e.message ?? e.code}',
+        isError: true,
+      );
+      return null;
+    } catch (e) {
+      _showSnack('Could not pick photo: $e', isError: true);
+      return null;
+    }
+  }
+
+  Future<void> _pickStagedPhoto(ImageSource source) async {
+    final picked = await _captureImage(source);
+    if (picked == null || !mounted) return;
+    HapticFeedback.selectionClick();
+    setState(() => _stagedPhotoPath = picked.path);
+  }
+
+  Future<void> _showPhotoSourceSheet(MixRecord record) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                record.hasPhoto
+                    ? 'Replace Concrete Photo'
+                    : 'Add Concrete Photo',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(ctx, ImageSource.camera),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _primaryBlue,
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.camera_alt_rounded),
+                label: const Text(
+                  'Take Photo with Camera',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(ctx, ImageSource.gallery),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text(
+                  'Choose from Gallery',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null) return;
+    await _attachPhotoToRecord(record, source);
+  }
+
+  Future<void> _attachPhotoToRecord(
+    MixRecord record,
+    ImageSource source,
+  ) async {
+    final picked = await _captureImage(source);
+    if (picked == null) return;
+    final savedPath = await PhotoStorageService.savePhoto(
+      picked.path,
+      recordId: '${record.id}_${DateTime.now().millisecondsSinceEpoch}',
+    );
+    if (record.hasPhoto) {
+      await PhotoStorageService.deletePhoto(record.photoPath);
+    }
+    final updated = _history
+        .map((r) => r.id == record.id ? r.copyWith(photoPath: savedPath) : r)
+        .toList();
+    await StorageService.saveHistory(updated);
+    if (!mounted) return;
+    setState(() => _history = updated);
+    _showSnack('Concrete photo saved to ${record.grade} record.');
+  }
+
+  Future<void> _shareRecord(MixRecord record) async {
+    try {
+      await CsvExporter.shareRecord(record);
+    } catch (e) {
+      _showSnack('Share failed: $e', isError: true);
+    }
+  }
+
   Future<void> _determineMix() async {
     FocusScope.of(context).unfocus();
 
@@ -174,12 +301,28 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
+    final now = DateTime.now();
+    final recordId = now.microsecondsSinceEpoch.toString();
+    String? savedPhotoPath;
+    if (_stagedPhotoPath != null && _stagedPhotoPath!.isNotEmpty) {
+      try {
+        savedPhotoPath = await PhotoStorageService.savePhoto(
+          _stagedPhotoPath!,
+          recordId: recordId,
+        );
+      } catch (e) {
+        _showSnack('Could not save photo copy: $e', isError: true);
+      }
+    }
+
     final eval = _liveEval;
     final record = MixRecord.fromEvaluation(
-      timestamp: DateTime.now(),
+      id: recordId,
+      timestamp: now,
       site: _siteController.text,
       structuralPart: _partController.text,
       eval: eval,
+      photoPath: savedPhotoPath,
     );
 
     final updated = [record, ..._history];
@@ -198,15 +341,19 @@ class _HomeScreenState extends State<HomeScreen> {
         _cementController.text = '0';
         _sandController.text = '0';
         _aggController.text = '0';
+        _stagedPhotoPath = null;
       }
     });
 
     _showSnack(
-      'Saved ${eval.gradeLabel} (${eval.ratioText}) to mix history.',
+      savedPhotoPath != null
+          ? 'Saved ${eval.gradeLabel} (${eval.ratioText}) with site photo.'
+          : 'Saved ${eval.gradeLabel} (${eval.ratioText}) to mix history.',
     );
   }
 
   Future<void> _deleteRecord(MixRecord record) async {
+    await PhotoStorageService.deletePhoto(record.photoPath);
     final updated = _history.where((r) => r.id != record.id).toList();
     await StorageService.saveHistory(updated);
     setState(() => _history = updated);
@@ -220,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Clear all history?'),
         content: Text(
-          'This will permanently remove all ${_history.length} saved batch records from this device.',
+          'This will permanently remove all ${_history.length} saved batch records and their photos from this device.',
         ),
         actions: [
           TextButton(
@@ -238,6 +385,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (ok == true) {
+      await PhotoStorageService.deleteAllPhotos(_history);
       await StorageService.saveHistory([]);
       setState(() => _history = []);
       _showSnack('All mix records cleared.');
@@ -881,6 +1029,26 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 10),
         ],
 
+        // Site Concrete Photo Card
+        BatchPhotoCard(
+          photoPath: _stagedPhotoPath,
+          onCamera: () => _pickStagedPhoto(ImageSource.camera),
+          onGallery: () => _pickStagedPhoto(ImageSource.gallery),
+          onRemove: () => setState(() => _stagedPhotoPath = null),
+          onPreview: () {
+            if (_stagedPhotoPath == null) return;
+            PhotoViewerDialog.show(
+              context,
+              photoPath: _stagedPhotoPath!,
+              title: 'Site Concrete Photo (Preview)',
+              subtitle: _siteController.text.trim().isEmpty
+                  ? 'Will be saved when you tap Determine'
+                  : _siteController.text.trim(),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+
         // Auto-reset toggle
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -1414,6 +1582,19 @@ class _HomeScreenState extends State<HomeScreen> {
               child: _HistoryCard(
                 record: r,
                 onDelete: () => _deleteRecord(r),
+                onAddOrReplacePhoto: () => _showPhotoSourceSheet(r),
+                onShare: () => _shareRecord(r),
+                onViewPhoto: () {
+                  if (!r.hasPhoto) return;
+                  PhotoViewerDialog.show(
+                    context,
+                    photoPath: r.photoPath!,
+                    title: '${r.grade} • ${r.site}',
+                    subtitle: '${r.structuralPart}  •  ${r.date} ${r.time}',
+                    record: r,
+                    onShare: () => _shareRecord(r),
+                  );
+                },
               ),
             ),
           ),
@@ -1641,10 +1822,19 @@ class _KpiCard extends StatelessWidget {
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.record, required this.onDelete});
+  const _HistoryCard({
+    required this.record,
+    required this.onDelete,
+    required this.onAddOrReplacePhoto,
+    required this.onShare,
+    required this.onViewPhoto,
+  });
 
   final MixRecord record;
   final VoidCallback onDelete;
+  final VoidCallback onAddOrReplacePhoto;
+  final VoidCallback onShare;
+  final VoidCallback onViewPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -1655,6 +1845,9 @@ class _HistoryCard extends StatelessWidget {
         : isBetween
         ? const Color(0xFFD97706)
         : const Color(0xFFDC2626);
+
+    final hasPhotoFile =
+        record.hasPhoto && File(record.photoPath!).existsSync();
 
     return Container(
       padding: const EdgeInsets.all(13),
@@ -1714,37 +1907,138 @@ class _HistoryCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            '${record.site}  •  ${record.structuralPart}',
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Mix: ${record.mix}   |   W/C: ${record.wc.toStringAsFixed(2)}',
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF334155),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 5,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _MiniTag(
-                'Cement: ${formatMixNumber(record.cementBags)} bag (${formatMixNumber(record.cementEquivPans)} pans)',
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${record.site}  •  ${record.structuralPart}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Mix: ${record.mix}   |   W/C: ${record.wc.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 5,
+                      children: [
+                        _MiniTag(
+                          'Cement: ${formatMixNumber(record.cementBags)} bag (${formatMixNumber(record.cementEquivPans)} pans)',
+                        ),
+                        _MiniTag('Sand: ${formatMixNumber(record.sandPans)} pans'),
+                        _MiniTag('Agg: ${formatMixNumber(record.aggPans)} pans'),
+                        _MiniTag(
+                          'Water: ${formatMixNumber(record.waterVolume)} ${record.waterUnit} (${record.waterKg.toStringAsFixed(0)} kg)',
+                        ),
+                        _MiniTag(
+                          '1 bag = ${formatMixNumber(record.pansPerBag)} pans',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              _MiniTag('Sand: ${formatMixNumber(record.sandPans)} pans'),
-              _MiniTag('Agg: ${formatMixNumber(record.aggPans)} pans'),
-              _MiniTag(
-                'Water: ${formatMixNumber(record.waterVolume)} ${record.waterUnit} (${record.waterKg.toStringAsFixed(0)} kg)',
+              if (hasPhotoFile) ...[
+                const SizedBox(width: 10),
+                GestureDetector(
+                  onTap: onViewPhoto,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: [
+                        Image.file(
+                          File(record.photoPath!),
+                          width: 82,
+                          height: 82,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stack) => Container(
+                            width: 82,
+                            height: 82,
+                            color: const Color(0xFFF1F5F9),
+                            child: const Icon(
+                              Icons.broken_image_outlined,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          margin: const EdgeInsets.all(4),
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Icon(
+                            Icons.zoom_in_rounded,
+                            size: 13,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Divider(height: 1, color: Color(0xFFE2E8F0)),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: onAddOrReplacePhoto,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: const Color(0xFF0B4F9C),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                icon: Icon(
+                  hasPhotoFile
+                      ? Icons.photo_camera_outlined
+                      : Icons.add_a_photo_outlined,
+                  size: 15,
+                ),
+                label: Text(
+                  hasPhotoFile ? 'Update Photo' : 'Add Photo',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
-              _MiniTag('1 bag = ${formatMixNumber(record.pansPerBag)} pans'),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: onShare,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: const Color(0xFF059669),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                icon: const Icon(Icons.share_rounded, size: 15),
+                label: Text(
+                  hasPhotoFile ? 'Share w/ Photo' : 'Share',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
             ],
           ),
         ],

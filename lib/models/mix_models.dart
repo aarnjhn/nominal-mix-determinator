@@ -335,6 +335,7 @@ class MixRecord {
     required this.mix,
     required this.grade,
     required this.wc,
+    this.photoPath,
   });
 
   final String id;
@@ -354,12 +355,40 @@ class MixRecord {
   final String mix;
   final String grade;
   final double wc;
+  final String? photoPath;
+
+  bool get hasPhoto => photoPath != null && photoPath!.trim().isNotEmpty;
+
+  MixRecord copyWith({String? photoPath, bool clearPhoto = false}) {
+    return MixRecord(
+      id: id,
+      date: date,
+      time: time,
+      site: site,
+      structuralPart: structuralPart,
+      waterVolume: waterVolume,
+      waterUnit: waterUnit,
+      waterKg: waterKg,
+      cementBags: cementBags,
+      pansPerBag: pansPerBag,
+      cementEquivPans: cementEquivPans,
+      cementKg: cementKg,
+      sandPans: sandPans,
+      aggPans: aggPans,
+      mix: mix,
+      grade: grade,
+      wc: wc,
+      photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
+    );
+  }
 
   factory MixRecord.fromEvaluation({
     required DateTime timestamp,
     required String site,
     required String structuralPart,
     required MixEvaluation eval,
+    String? id,
+    String? photoPath,
   }) {
     final day = timestamp.day.toString().padLeft(2, '0');
     final month = timestamp.month.toString().padLeft(2, '0');
@@ -369,7 +398,7 @@ class MixRecord {
     final sec = timestamp.second.toString().padLeft(2, '0');
 
     return MixRecord(
-      id: timestamp.microsecondsSinceEpoch.toString(),
+      id: id ?? timestamp.microsecondsSinceEpoch.toString(),
       date: '$day/$month/$year',
       time: '$hour:$min:$sec',
       site: site.trim().isEmpty ? '—' : site.trim(),
@@ -388,6 +417,7 @@ class MixRecord {
       mix: eval.ratioText,
       grade: eval.gradeLabel,
       wc: eval.wcRatio,
+      photoPath: photoPath,
     );
   }
 
@@ -409,6 +439,7 @@ class MixRecord {
     'mix': mix,
     'grade': grade,
     'wc': wc,
+    'photoPath': photoPath,
   };
 
   factory MixRecord.fromJson(Map<String, dynamic> json) {
@@ -417,6 +448,11 @@ class MixRecord {
       if (v is String) return double.tryParse(v) ?? fallback;
       return fallback;
     }
+
+    final rawPhoto = json['photoPath'];
+    final photoPath = rawPhoto is String && rawPhoto.trim().isNotEmpty
+        ? rawPhoto.trim()
+        : null;
 
     return MixRecord(
       id:
@@ -438,6 +474,7 @@ class MixRecord {
       mix: (json['mix'] as String?) ?? '—',
       grade: (json['grade'] as String?) ?? '—',
       wc: toDouble(json['wc']),
+      photoPath: photoPath,
     );
   }
 
