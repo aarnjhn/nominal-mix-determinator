@@ -1,0 +1,67 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze & test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Rename APK artifact
+        run: |
+          VERSION="${GITHUB_REF_NAME:-v1.0.0}"
+          cp build/app/outputs/flutter-apk/app-release.apk "NominalMixDeterminator-${VERSION}.apk"
+          sha256sum "NominalMixDeterminator-${VERSION}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NominalMixDeterminator-apk
+          path: NominalMixDeterminator-*.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Nominal Mix Determinator ${{ github.ref_name }}
+          body: |
+            Android release of **Nominal Mix Determinator** featuring:
+            - **50 kg cement bag-to-pan calibration** (cement counted in bags, sand & aggregate in pans)
+            - Redesigned Material 3 outdoor-friendly UI with glove-friendly counters & haptic feedback
+            - Color-coded Water/Cement ratio gauge & live ratio preview
+            - Dynamic IS 456 reference table with per-bag pan targets
+            - Persistent batch history with KPIs, search, and UTF-8 BOM CSV export
+          files: NominalMixDeterminator-*.apk
