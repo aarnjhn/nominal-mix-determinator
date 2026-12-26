@@ -197,7 +197,7 @@ class CsvExporter {
   /// Formats a readable single-batch report for WhatsApp / SMS / email sharing.
   static String formatBatchReport(MixRecord r) {
     return [
-      'Concrete Nominal Mix Record',
+      'APRICITY Concrete Nominal Mix Record',
       'Grade: ${r.grade}  (${r.mix})',
       'W/C Ratio: ${r.wc.toStringAsFixed(2)}',
       'Site: ${r.site}',
@@ -223,7 +223,7 @@ class CsvExporter {
     return SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'text/csv')],
-        subject: 'Concrete Nominal Mix Records ($stamp)',
+        subject: 'APRICITY Concrete Nominal Mix Records ($stamp)',
         text:
             'Concrete mix site record export (${records.length} batches). Open in Excel or Google Sheets.',
       ),

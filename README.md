@@ -1,10 +1,10 @@
-# Nominal Mix Determinator
+# APRICITY Concrete Nominal Mix Determinator
 
 An offline-ready Flutter Android app for determining **IS 456 concrete nominal mix ratios** and **water/cement (W/C) ratio** on construction sites — using **50 kg cement bag-to-pan calibration**.
 
 ## Download Android APK
 
-Download the latest signed release build directly from the **Releases** page on GitHub (`NominalMixDeterminator-v1.1.0.apk`), open it on your Android device, and install.
+Download the latest signed release build directly from the **Releases** page on GitHub (`APRICITY-Concrete-Nominal-Mix-Determinator-v1.1.1.apk`), open it on your Android device, and install.
 
 ## Key Feature: Bag-to-Pan Batching
 

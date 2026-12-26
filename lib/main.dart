@@ -20,7 +20,7 @@ class NominalMixApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Nominal Mix Determinator',
+      title: 'APRICITY Concrete Nominal Mix Determinator',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

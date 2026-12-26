@@ -42,27 +42,27 @@ jobs:
 
       - name: Rename APK artifact
         run: |
-          VERSION="${GITHUB_REF_NAME:-v1.0.0}"
-          cp build/app/outputs/flutter-apk/app-release.apk "NominalMixDeterminator-${VERSION}.apk"
-          sha256sum "NominalMixDeterminator-${VERSION}.apk"
+          VERSION="${GITHUB_REF_NAME:-v1.1.1}"
+          cp build/app/outputs/flutter-apk/app-release.apk "APRICITY-Concrete-Nominal-Mix-Determinator-${VERSION}.apk"
+          sha256sum "APRICITY-Concrete-Nominal-Mix-Determinator-${VERSION}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NominalMixDeterminator-apk
-          path: NominalMixDeterminator-*.apk
+          name: APRICITY-Concrete-Nominal-Mix-Determinator-apk
+          path: APRICITY-Concrete-Nominal-Mix-Determinator-*.apk
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          name: Nominal Mix Determinator ${{ github.ref_name }}
+          name: APRICITY Concrete Nominal Mix Determinator ${{ github.ref_name }}
           body: |
-            Android release of **Nominal Mix Determinator** featuring:
+            Android release of **APRICITY Concrete Nominal Mix Determinator** featuring:
             - **Actual site concrete photo capture & recording** (camera or gallery, persistent local storage, thumbnail & pinch-to-zoom viewer in History, add/replace photo on past records, and Share w/ Photo)
             - **50 kg cement bag-to-pan calibration** (cement counted in bags, sand & aggregate in pans)
             - Redesigned Material 3 outdoor-friendly UI with glove-friendly counters & haptic feedback
             - Color-coded Water/Cement ratio gauge & live ratio preview
             - Dynamic IS 456 reference table with per-bag pan targets
             - Persistent batch history with KPIs, search, and UTF-8 BOM CSV export (`Photo File` column included)
-          files: NominalMixDeterminator-*.apk
+          files: APRICITY-Concrete-Nominal-Mix-Determinator-*.apk

@@ -541,12 +541,24 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Nominal Mix Determinator',
+                  'APRICITY',
+                  style: TextStyle(
+                    color: Color(0xFF93C5FD),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 2.0,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Concrete Nominal Mix Determinator',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 18.5,
+                    fontSize: 16,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.2,
+                    height: 1.15,
                   ),
                 ),
                 const SizedBox(height: 3),
